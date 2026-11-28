@@ -3,6 +3,9 @@ import { Booking, BusinessSettings, Vehicle, VehicleCategory, TransmissionType, 
 import { INITIAL_VEHICLES } from '../data/vehicles';
 import { BUSINESS_SETTINGS } from '../data/settings';
 import { getSupabaseClient, getActiveSupabaseCredentials } from './supabase';
+import { getAdminPasshash } from './adminAuth';
+
+const LIVE_API_BASE = 'https://api.airgocabs.com';
 
 const VEHICLES_STORAGE_KEY = 'airgocabs_vehicles_v8';
 const BOOKINGS_STORAGE_KEY = 'airgocabs_bookings_v4';
@@ -13,12 +16,11 @@ export type SyncState = 'local-only' | 'syncing' | 'synced' | 'error';
 
 export interface SyncStatus {
   state: SyncState;
-  source: 'env' | 'runtime' | 'none';
+  source: 'cloudflare-kv' | 'env' | 'runtime' | 'none';
   lastSyncedAt: string | null;
   errorMessage: string | null;
 }
 
-// Seed demo bookings so admin dashboard looks complete immediately on fresh setups
 const DEMO_BOOKINGS: Booking[] = [
   {
     id: 'bkg-demo-1',
@@ -266,9 +268,10 @@ class StoreService {
   private settings: BusinessSettings = BUSINESS_SETTINGS;
   private listeners: (() => void)[] = [];
   private broadcastChannel: BroadcastChannel | null = null;
+  private cloudHasVehicles = false;
   private syncStatus: SyncStatus = {
-    state: getActiveSupabaseCredentials().source === 'none' ? 'local-only' : 'syncing',
-    source: getActiveSupabaseCredentials().source,
+    state: 'syncing',
+    source: 'cloudflare-kv',
     lastSyncedAt: null,
     errorMessage: null,
   };
@@ -276,7 +279,6 @@ class StoreService {
   constructor() {
     this.initStore();
     this.setupCrossTabSync();
-    // Automatically pull live updates from Supabase if configured
     void this.syncFromCloud();
   }
 
@@ -312,7 +314,6 @@ class StoreService {
   private setupCrossTabSync() {
     if (typeof window === 'undefined') return;
 
-    // Reload when another tab modifies localStorage
     window.addEventListener('storage', (e) => {
       if (
         e.key === VEHICLES_STORAGE_KEY ||
@@ -324,7 +325,6 @@ class StoreService {
       }
     });
 
-    // Real-time BroadcastChannel across open tabs
     if ('BroadcastChannel' in window) {
       try {
         this.broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
@@ -361,123 +361,183 @@ class StoreService {
   }
 
   /**
-   * Pulls live vehicles, business settings, and bookings from Supabase on load or manual refresh.
+   * Pulls live vehicles, settings, and (if authenticated) bookings from Cloudflare Edge KV
+   * and optional Supabase.
    */
   public async syncFromCloud(): Promise<SyncStatus> {
-    const client = getSupabaseClient();
-    const creds = getActiveSupabaseCredentials();
-
-    if (!client) {
-      this.syncStatus = {
-        state: 'local-only',
-        source: 'none',
-        lastSyncedAt: null,
-        errorMessage: null,
-      };
-      this.notify();
-      return this.getSyncStatus();
-    }
-
     this.syncStatus = {
+      ...this.syncStatus,
       state: 'syncing',
-      source: creds.source,
-      lastSyncedAt: this.syncStatus.lastSyncedAt,
       errorMessage: null,
     };
     this.notify();
 
+    // 1. Primary: Cloudflare Edge KV Live API (https://api.airgocabs.com)
     try {
-      const [vehiclesRes, settingsRes, bookingsRes] = await Promise.all([
-        client.from('vehicles').select('*'),
-        client.from('business_settings').select('data').eq('id', 'default').maybeSingle(),
-        client.from('bookings').select('*').order('created_at', { ascending: false }),
-      ]);
+      const res = await fetch(`${LIVE_API_BASE}/api/live-data`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error(`Edge API returned HTTP ${res.status}`);
+      }
+      const data = await res.json();
 
-      if (vehiclesRes.error) throw new Error(`Vehicles sync failed: ${vehiclesRes.error.message}`);
-      if (settingsRes.error) throw new Error(`Settings sync failed: ${settingsRes.error.message}`);
-      if (bookingsRes.error) throw new Error(`Bookings sync failed: ${bookingsRes.error.message}`);
-
-      if (Array.isArray(vehiclesRes.data) && vehiclesRes.data.length > 0) {
-        this.vehicles = vehiclesRes.data.map(mapRowToVehicle);
+      if (Array.isArray(data.vehicles) && data.vehicles.length > 0) {
+        this.vehicles = data.vehicles;
+        this.cloudHasVehicles = true;
         localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
+      } else {
+        this.cloudHasVehicles = false;
       }
 
-      if (settingsRes.data && settingsRes.data.data) {
-        this.settings = { ...BUSINESS_SETTINGS, ...settingsRes.data.data };
+      if (data.settings && typeof data.settings === 'object') {
+        this.settings = { ...BUSINESS_SETTINGS, ...data.settings };
         localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
       }
 
-      if (Array.isArray(bookingsRes.data) && bookingsRes.data.length > 0) {
-        this.bookings = bookingsRes.data.map(mapRowToBooking);
-        localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+      // If admin session is active, also pull live bookings
+      const passhash = getAdminPasshash();
+      if (passhash) {
+        try {
+          const bRes = await fetch(`${LIVE_API_BASE}/api/admin/bookings`, {
+            method: 'GET',
+            headers: { 'X-Admin-Passhash': passhash },
+            cache: 'no-store',
+          });
+          if (bRes.ok) {
+            const bData = await bRes.json();
+            if (Array.isArray(bData.bookings) && bData.bookings.length > 0) {
+              this.bookings = bData.bookings;
+              localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+            }
+          }
+        } catch {
+          // Non-fatal if bookings fetch fails
+        }
       }
 
       this.syncStatus = {
         state: 'synced',
-        source: creds.source,
-        lastSyncedAt: new Date().toISOString(),
+        source: 'cloudflare-kv',
+        lastSyncedAt: data.updatedAt || new Date().toISOString(),
         errorMessage: null,
       };
       this.notify(true);
-    } catch (err: any) {
+      return this.getSyncStatus();
+    } catch (edgeErr: any) {
+      // Fall back to optional Supabase if configured
+      const client = getSupabaseClient();
+      const creds = getActiveSupabaseCredentials();
+      if (client) {
+        try {
+          const [vehiclesRes, settingsRes, bookingsRes] = await Promise.all([
+            client.from('vehicles').select('*'),
+            client.from('business_settings').select('data').eq('id', 'default').maybeSingle(),
+            client.from('bookings').select('*').order('created_at', { ascending: false }),
+          ]);
+          if (vehiclesRes.error) throw new Error(vehiclesRes.error.message);
+          if (settingsRes.error) throw new Error(settingsRes.error.message);
+          if (bookingsRes.error) throw new Error(bookingsRes.error.message);
+
+          if (Array.isArray(vehiclesRes.data) && vehiclesRes.data.length > 0) {
+            this.vehicles = vehiclesRes.data.map(mapRowToVehicle);
+            localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
+          }
+          if (settingsRes.data?.data) {
+            this.settings = { ...BUSINESS_SETTINGS, ...settingsRes.data.data };
+            localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
+          }
+          if (Array.isArray(bookingsRes.data) && bookingsRes.data.length > 0) {
+            this.bookings = bookingsRes.data.map(mapRowToBooking);
+            localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+          }
+
+          this.syncStatus = {
+            state: 'synced',
+            source: creds.source,
+            lastSyncedAt: new Date().toISOString(),
+            errorMessage: null,
+          };
+          this.notify(true);
+          return this.getSyncStatus();
+        } catch (supaErr: any) {
+          this.syncStatus = {
+            state: 'error',
+            source: creds.source,
+            lastSyncedAt: this.syncStatus.lastSyncedAt,
+            errorMessage: supaErr?.message || 'Cloud sync failed.',
+          };
+          this.notify();
+          return this.getSyncStatus();
+        }
+      }
+
       this.syncStatus = {
         state: 'error',
-        source: creds.source,
+        source: 'cloudflare-kv',
         lastSyncedAt: this.syncStatus.lastSyncedAt,
-        errorMessage: err?.message || 'Unable to sync with Supabase cloud database.',
+        errorMessage: edgeErr?.message || 'Unable to reach api.airgocabs.com',
       };
       this.notify();
+      return this.getSyncStatus();
     }
-
-    return this.getSyncStatus();
   }
 
   /**
-   * Pushes the full local fleet, settings, and bookings snapshot to Supabase.
+   * Pushes all local vehicles, settings, and bookings to Cloudflare Edge KV (and Supabase if configured).
    */
   public async pushAllToCloud(): Promise<{ ok: boolean; error?: string }> {
-    const client = getSupabaseClient();
-    const creds = getActiveSupabaseCredentials();
-    if (!client) {
-      return { ok: false, error: 'Supabase is not configured.' };
+    const passhash = getAdminPasshash();
+    if (!passhash) {
+      return { ok: false, error: 'Admin session required to publish changes.' };
     }
 
     this.syncStatus = { ...this.syncStatus, state: 'syncing', errorMessage: null };
     this.notify();
 
     try {
-      const vehicleRows = this.vehicles.map(mapVehicleToRow);
-      if (vehicleRows.length > 0) {
-        const { error: vErr } = await client.from('vehicles').upsert(vehicleRows);
-        if (vErr) throw new Error(`Vehicles upload error: ${vErr.message}`);
-      }
-
-      const { error: sErr } = await client.from('business_settings').upsert({
-        id: 'default',
-        data: this.settings,
-        updated_at: new Date().toISOString(),
+      const res = await fetch(`${LIVE_API_BASE}/api/admin/sync-all`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Passhash': passhash,
+        },
+        body: JSON.stringify({
+          vehicles: this.vehicles,
+          settings: this.settings,
+          bookings: this.bookings,
+        }),
       });
-      if (sErr) throw new Error(`Settings upload error: ${sErr.message}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
-      const bookingRows = this.bookings.map(mapBookingToRow);
-      if (bookingRows.length > 0) {
-        const { error: bErr } = await client.from('bookings').upsert(bookingRows);
-        if (bErr) throw new Error(`Bookings upload error: ${bErr.message}`);
-      }
-
+      this.cloudHasVehicles = true;
       this.syncStatus = {
         state: 'synced',
-        source: creds.source,
-        lastSyncedAt: new Date().toISOString(),
+        source: 'cloudflare-kv',
+        lastSyncedAt: data.updatedAt || new Date().toISOString(),
         errorMessage: null,
       };
       this.notify(true);
+
+      // Optional Supabase mirror if configured
+      const client = getSupabaseClient();
+      if (client) {
+        await client.from('vehicles').upsert(this.vehicles.map(mapVehicleToRow));
+        await client.from('business_settings').upsert({
+          id: 'default',
+          data: this.settings,
+          updated_at: new Date().toISOString(),
+        });
+      }
+
       return { ok: true };
     } catch (err: any) {
-      const msg = err?.message || 'Failed to push local data to Supabase.';
+      const msg = err?.message || 'Failed to publish to Cloudflare Edge KV.';
       this.syncStatus = {
         state: 'error',
-        source: creds.source,
+        source: 'cloudflare-kv',
         lastSyncedAt: this.syncStatus.lastSyncedAt,
         errorMessage: msg,
       };
@@ -506,28 +566,48 @@ class StoreService {
 
     let synced = false;
     let errorMsg: string | undefined;
-    const client = getSupabaseClient();
-    const creds = getActiveSupabaseCredentials();
+    const passhash = getAdminPasshash();
 
-    if (client) {
-      const { error } = await client.from('vehicles').upsert(mapVehicleToRow(vehicle));
-      if (error) {
-        errorMsg = error.message;
+    if (passhash) {
+      try {
+        if (!this.cloudHasVehicles) {
+          const allRes = await this.pushAllToCloud();
+          synced = allRes.ok;
+          errorMsg = allRes.error;
+        } else {
+          const res = await fetch(`${LIVE_API_BASE}/api/admin/vehicles`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Admin-Passhash': passhash,
+            },
+            body: JSON.stringify(vehicle),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          synced = true;
+          this.syncStatus = {
+            state: 'synced',
+            source: 'cloudflare-kv',
+            lastSyncedAt: data.updatedAt || new Date().toISOString(),
+            errorMessage: null,
+          };
+        }
+      } catch (err: any) {
+        errorMsg = err?.message || 'Edge KV save failed';
         this.syncStatus = {
           state: 'error',
-          source: creds.source,
+          source: 'cloudflare-kv',
           lastSyncedAt: this.syncStatus.lastSyncedAt,
-          errorMessage: `Vehicle save failed to sync: ${error.message}`,
-        };
-      } else {
-        synced = true;
-        this.syncStatus = {
-          state: 'synced',
-          source: creds.source,
-          lastSyncedAt: new Date().toISOString(),
-          errorMessage: null,
+          errorMessage: errorMsg || null,
         };
       }
+    }
+
+    const client = getSupabaseClient();
+    if (client) {
+      const { error } = await client.from('vehicles').upsert(mapVehicleToRow(vehicle));
+      if (error && !synced) errorMsg = error.message;
     }
 
     this.notify(true);
@@ -540,28 +620,43 @@ class StoreService {
 
     let synced = false;
     let errorMsg: string | undefined;
-    const client = getSupabaseClient();
-    const creds = getActiveSupabaseCredentials();
+    const passhash = getAdminPasshash();
 
-    if (client) {
-      const { error } = await client.from('vehicles').delete().eq('id', id);
-      if (error) {
-        errorMsg = error.message;
+    if (passhash) {
+      try {
+        if (!this.cloudHasVehicles) {
+          const allRes = await this.pushAllToCloud();
+          synced = allRes.ok;
+          errorMsg = allRes.error;
+        } else {
+          const res = await fetch(`${LIVE_API_BASE}/api/admin/vehicles/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers: { 'X-Admin-Passhash': passhash },
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          synced = true;
+          this.syncStatus = {
+            state: 'synced',
+            source: 'cloudflare-kv',
+            lastSyncedAt: data.updatedAt || new Date().toISOString(),
+            errorMessage: null,
+          };
+        }
+      } catch (err: any) {
+        errorMsg = err?.message || 'Edge KV delete failed';
         this.syncStatus = {
           state: 'error',
-          source: creds.source,
+          source: 'cloudflare-kv',
           lastSyncedAt: this.syncStatus.lastSyncedAt,
-          errorMessage: `Vehicle delete failed to sync: ${error.message}`,
-        };
-      } else {
-        synced = true;
-        this.syncStatus = {
-          state: 'synced',
-          source: creds.source,
-          lastSyncedAt: new Date().toISOString(),
-          errorMessage: null,
+          errorMessage: errorMsg || null,
         };
       }
+    }
+
+    const client = getSupabaseClient();
+    if (client) {
+      await client.from('vehicles').delete().eq('id', id);
     }
 
     this.notify(true);
@@ -590,12 +685,19 @@ class StoreService {
     this.bookings.unshift(booking);
     localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
 
+    try {
+      await fetch(`${LIVE_API_BASE}/api/bookings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(booking),
+      });
+    } catch {
+      // Non-fatal: still persisted locally & WhatsApp flow continues
+    }
+
     const client = getSupabaseClient();
     if (client) {
-      const { error } = await client.from('bookings').insert(mapBookingToRow(booking));
-      if (error) {
-        console.warn('Supabase booking insert error:', error.message);
-      }
+      await client.from('bookings').insert(mapBookingToRow(booking));
     }
 
     this.notify(true);
@@ -604,33 +706,33 @@ class StoreService {
 
   public async updateBookingStatus(id: string, status: Booking['status']): Promise<void> {
     const b = this.bookings.find((item) => item.id === id);
-    if (b) {
-      b.status = status;
-      localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+    if (!b) return;
 
-      const client = getSupabaseClient();
-      const creds = getActiveSupabaseCredentials();
-      if (client) {
-        const { error } = await client.from('bookings').update({ status }).eq('id', id);
-        if (error) {
-          this.syncStatus = {
-            state: 'error',
-            source: creds.source,
-            lastSyncedAt: this.syncStatus.lastSyncedAt,
-            errorMessage: `Booking status sync error: ${error.message}`,
-          };
-        } else {
-          this.syncStatus = {
-            state: 'synced',
-            source: creds.source,
-            lastSyncedAt: new Date().toISOString(),
-            errorMessage: null,
-          };
-        }
+    b.status = status;
+    localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+
+    const passhash = getAdminPasshash();
+    if (passhash) {
+      try {
+        await fetch(`${LIVE_API_BASE}/api/admin/bookings/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Passhash': passhash,
+          },
+          body: JSON.stringify({ status }),
+        });
+      } catch {
+        // Non-fatal
       }
-
-      this.notify(true);
     }
+
+    const client = getSupabaseClient();
+    if (client) {
+      await client.from('bookings').update({ status }).eq('id', id);
+    }
+
+    this.notify(true);
   }
 
   // Settings
@@ -646,32 +748,46 @@ class StoreService {
 
     let synced = false;
     let errorMsg: string | undefined;
-    const client = getSupabaseClient();
-    const creds = getActiveSupabaseCredentials();
+    const passhash = getAdminPasshash();
 
+    if (passhash) {
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/api/admin/settings`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Passhash': passhash,
+          },
+          body: JSON.stringify(this.settings),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        synced = true;
+        this.syncStatus = {
+          state: 'synced',
+          source: 'cloudflare-kv',
+          lastSyncedAt: data.updatedAt || new Date().toISOString(),
+          errorMessage: null,
+        };
+      } catch (err: any) {
+        errorMsg = err?.message || 'Edge KV settings update failed';
+        this.syncStatus = {
+          state: 'error',
+          source: 'cloudflare-kv',
+          lastSyncedAt: this.syncStatus.lastSyncedAt,
+          errorMessage: errorMsg || null,
+        };
+      }
+    }
+
+    const client = getSupabaseClient();
     if (client) {
       const { error } = await client.from('business_settings').upsert({
         id: 'default',
         data: this.settings,
         updated_at: new Date().toISOString(),
       });
-      if (error) {
-        errorMsg = error.message;
-        this.syncStatus = {
-          state: 'error',
-          source: creds.source,
-          lastSyncedAt: this.syncStatus.lastSyncedAt,
-          errorMessage: `Settings save failed to sync: ${error.message}`,
-        };
-      } else {
-        synced = true;
-        this.syncStatus = {
-          state: 'synced',
-          source: creds.source,
-          lastSyncedAt: new Date().toISOString(),
-          errorMessage: null,
-        };
-      }
+      if (error && !synced) errorMsg = error.message;
     }
 
     this.notify(true);
@@ -686,6 +802,9 @@ class StoreService {
     localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
     this.notify(true);
+    if (getAdminPasshash()) {
+      void this.pushAllToCloud();
+    }
   }
 
   public exportSnapshot(): string {
@@ -717,6 +836,9 @@ class StoreService {
         localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
       }
       this.notify(true);
+      if (getAdminPasshash()) {
+        void this.pushAllToCloud();
+      }
       return { ok: true };
     } catch (err: any) {
       return { ok: false, error: err?.message || 'Invalid JSON snapshot file.' };
@@ -726,7 +848,6 @@ class StoreService {
 
 export const store = new StoreService();
 
-// Reactive React Hooks for live updates across the entire application
 export function useStoreVehicles(): Vehicle[] {
   const [vehicles, setVehicles] = useState<Vehicle[]>(() => store.getVehicles());
   useEffect(() => {

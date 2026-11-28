@@ -196,7 +196,12 @@ export const AdminPage: React.FC = () => {
           noindex={true}
         />
         <div className="fixed inset-0 z-50 overflow-y-auto">
-          <AdminLoginGate onAuthenticated={() => setIsAuthenticated(true)} />
+          <AdminLoginGate
+            onAuthenticated={() => {
+              setIsAuthenticated(true);
+              void store.syncFromCloud();
+            }}
+          />
         </div>
       </>
     );
@@ -236,7 +241,16 @@ export const AdminPage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[3px] bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 hover:bg-emerald-500/25 transition-colors"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  Cloud Sync Active
+                  Live Edge Sync Active
+                </button>
+              ) : syncStatus.state === 'syncing' ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('sync')}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[3px] bg-blue-500/15 border border-blue-500/30 text-[10px] font-mono text-blue-300"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                  Syncing Live Data...
                 </button>
               ) : (
                 <button
@@ -245,7 +259,7 @@ export const AdminPage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[3px] bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-300 hover:bg-amber-500/25 transition-colors"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                  Browser-Only Mode &bull; Setup Cloud Sync &rarr;
+                  Check Cloud Sync &rarr;
                 </button>
               )}
             </div>

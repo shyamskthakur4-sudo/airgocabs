@@ -12,6 +12,7 @@ const LOCKOUT_DURATION_MS = 60 * 1000; // 60 seconds
 
 export interface AdminSession {
   token: string;
+  passhash: string;
   issuedAt: number;
   expiresAt: number;
 }
@@ -162,7 +163,7 @@ export async function verifyAdminPassword(
   const hash = await computeSaltedHash(password.trim());
   if (constantTimeEqual(hash, EXPECTED_HASH)) {
     localStorage.removeItem(LOCKOUT_KEY);
-    createAdminSession();
+    createAdminSession(hash);
     return { ok: true };
   }
 
@@ -200,15 +201,21 @@ function generateSessionToken(): string {
     .join('');
 }
 
-export function createAdminSession(): AdminSession {
+export function createAdminSession(passhash: string = EXPECTED_HASH): AdminSession {
   const now = Date.now();
   const session: AdminSession = {
     token: generateSessionToken(),
+    passhash,
     issuedAt: now,
     expiresAt: now + SESSION_DURATION_MS,
   };
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   return session;
+}
+
+export function getAdminPasshash(): string | null {
+  const session = getActiveAdminSession();
+  return session?.passhash || null;
 }
 
 export function getActiveAdminSession(): AdminSession | null {

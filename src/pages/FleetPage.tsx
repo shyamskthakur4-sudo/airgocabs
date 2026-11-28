@@ -112,22 +112,20 @@ export const FleetPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedPackage('24h')}
-                  className={`px-3.5 py-2 text-xs font-medium rounded-[2px] transition-all ${
-                    selectedPackage === '24h'
-                      ? 'bg-[#111318] text-[#FFFFFF]'
-                      : 'text-[#666666] hover:text-[#111318]'
-                  }`}
+                  className={`px-3.5 py-2 text-xs font-medium rounded-[2px] transition-all ${selectedPackage === '24h'
+                    ? 'bg-[#111318] text-[#FFFFFF]'
+                    : 'text-[#666666] hover:text-[#111318]'
+                    }`}
                 >
                   24 Hours (250 KM)
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedPackage('12h')}
-                  className={`px-3.5 py-2 text-xs font-medium rounded-[2px] transition-all ${
-                    selectedPackage === '12h'
-                      ? 'bg-[#111318] text-[#FFFFFF]'
-                      : 'text-[#666666] hover:text-[#111318]'
-                  }`}
+                  className={`px-3.5 py-2 text-xs font-medium rounded-[2px] transition-all ${selectedPackage === '12h'
+                    ? 'bg-[#111318] text-[#FFFFFF]'
+                    : 'text-[#666666] hover:text-[#111318]'
+                    }`}
                 >
                   12 Hours (150 KM)
                 </button>
@@ -138,22 +136,20 @@ export const FleetPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedRentalType('Self-Drive')}
-                  className={`px-4 py-2 text-xs font-medium rounded-[2px] transition-all ${
-                    selectedRentalType === 'Self-Drive'
-                      ? 'bg-[#111318] text-[#FFFFFF]'
-                      : 'text-[#666666] hover:text-[#111318]'
-                  }`}
+                  className={`px-4 py-2 text-xs font-medium rounded-[2px] transition-all ${selectedRentalType === 'Self-Drive'
+                    ? 'bg-[#111318] text-[#FFFFFF]'
+                    : 'text-[#666666] hover:text-[#111318]'
+                    }`}
                 >
                   Self-Drive
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedRentalType('Chauffeur')}
-                  className={`px-4 py-2 text-xs font-medium rounded-[2px] transition-all ${
-                    selectedRentalType === 'Chauffeur'
-                      ? 'bg-[#111318] text-[#FFFFFF]'
-                      : 'text-[#666666] hover:text-[#111318]'
-                  }`}
+                  className={`px-4 py-2 text-xs font-medium rounded-[2px] transition-all ${selectedRentalType === 'Chauffeur'
+                    ? 'bg-[#111318] text-[#FFFFFF]'
+                    : 'text-[#666666] hover:text-[#111318]'
+                    }`}
                 >
                   With Driver
                 </button>
