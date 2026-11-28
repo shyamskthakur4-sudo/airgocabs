@@ -19,7 +19,7 @@ export const FleetPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [selectedTransmission, setSelectedTransmission] = useState<string>('All');
   const [selectedSeats, setSelectedSeats] = useState<string>('All');
-  const [maxPrice, setMaxPrice] = useState<number>(20000);
+  const [maxPrice, setMaxPrice] = useState<number>(30000);
   const [sortBy, setSortBy] = useState<'popular' | 'price-asc' | 'price-desc' | 'rating'>('popular');
   const [modalVehicle, setModalVehicle] = useState<Vehicle | null>(null);
 
@@ -71,7 +71,7 @@ export const FleetPage: React.FC = () => {
     setSelectedCategory('All');
     setSelectedTransmission('All');
     setSelectedSeats('All');
-    setMaxPrice(20000);
+    setMaxPrice(30000);
     setSortBy('popular');
     setSelectedPackage('24h');
   };
@@ -245,7 +245,7 @@ export const FleetPage: React.FC = () => {
               <input
                 type="range"
                 min={1500}
-                max={20000}
+                max={30000}
                 step={500}
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(Number(e.target.value))}
