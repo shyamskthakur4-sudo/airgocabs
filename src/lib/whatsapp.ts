@@ -1,9 +1,9 @@
-import { BUSINESS_SETTINGS } from '../data/settings';
+import { store } from './store';
 import { Booking, Vehicle } from '../types';
 
 export function getWhatsAppBaseUrl(): string {
-  // Configurable phone number from settings
-  return `https://wa.me/${BUSINESS_SETTINGS.whatsappNumber}`;
+  // Read live WhatsApp number from Store settings
+  return `https://wa.me/${store.getSettings().whatsappNumber}`;
 }
 
 export function buildGeneralWhatsAppUrl(customMessage?: string): string {

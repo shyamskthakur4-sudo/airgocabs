@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { MessageSquare, X, ArrowUpRight } from 'lucide-react';
-import { BUSINESS_SETTINGS } from '../../data/settings';
+import { useStoreSettings } from '../../lib/store';
 import { buildGeneralWhatsAppUrl } from '../../lib/whatsapp';
 
 export const FloatingWhatsApp: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const settings = useStoreSettings();
   const location = useLocation();
   const isBookingPage = location.pathname === '/book';
 
@@ -25,7 +26,7 @@ export const FloatingWhatsApp: React.FC = () => {
                 AIRGOCABS Concierge
               </div>
               <div className="text-[10px] text-[#A3A3A3]">
-                {BUSINESS_SETTINGS.primaryPhone} • Replies in ~2 mins
+                {settings.primaryPhone} • Replies in ~2 mins
               </div>
             </div>
             <button

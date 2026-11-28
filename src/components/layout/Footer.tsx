@@ -1,9 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { BUSINESS_SETTINGS } from '../../data/settings';
+import { useStoreSettings } from '../../lib/store';
 
 export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
+  const settings = useStoreSettings();
 
   return (
     <footer className="bg-[#111318] text-[#F7F7F5] pt-20 pb-12 border-t border-[#262626]">
@@ -108,20 +109,20 @@ export const Footer: React.FC = () => {
             <ul className="space-y-3 text-xs text-[#999999]">
               <li>
                 <span className="block text-[#777777] text-[10px] uppercase font-semibold">24/7 Hotline</span>
-                <a href={`tel:${BUSINESS_SETTINGS.primaryPhone}`} className="text-white hover:text-[#286BFF] transition-colors font-medium">
-                  {BUSINESS_SETTINGS.primaryPhone}
+                <a href={`tel:${settings.primaryPhone}`} className="text-white hover:text-[#286BFF] transition-colors font-medium">
+                  {settings.primaryPhone}
                 </a>
               </li>
               <li>
                 <span className="block text-[#777777] text-[10px] uppercase font-semibold">WhatsApp Concierge</span>
-                <a href={`https://wa.me/${BUSINESS_SETTINGS.whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="text-white hover:text-[#286BFF] transition-colors">
-                  +91 {BUSINESS_SETTINGS.whatsappNumber.slice(2)}
+                <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="text-white hover:text-[#286BFF] transition-colors">
+                  +91 {settings.whatsappNumber.slice(2)}
                 </a>
               </li>
               <li>
                 <span className="block text-[#777777] text-[10px] uppercase font-semibold">Reservations</span>
-                <a href={`mailto:${BUSINESS_SETTINGS.email}`} className="text-white hover:text-[#286BFF] transition-colors break-all">
-                  {BUSINESS_SETTINGS.email}
+                <a href={`mailto:${settings.email}`} className="text-white hover:text-[#286BFF] transition-colors break-all">
+                  {settings.email}
                 </a>
               </li>
             </ul>
@@ -131,7 +132,7 @@ export const Footer: React.FC = () => {
         {/* Bottom Bar: Copyright & Legal */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#777777] gap-4">
           <p>
-            &copy; {currentYear} {BUSINESS_SETTINGS.brandName}. Indore, Madhya Pradesh, India.
+            &copy; {currentYear} {settings.brandName}. Indore, Madhya Pradesh, India.
           </p>
 
           <div className="flex flex-wrap items-center gap-6">

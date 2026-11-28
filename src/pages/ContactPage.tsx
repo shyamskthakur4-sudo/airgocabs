@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Send, CheckCircle2 } from 'lucide-react';
-import { BUSINESS_SETTINGS } from '../data/settings';
+import { useStoreSettings } from '../lib/store';
 import { buildGeneralWhatsAppUrl } from '../lib/whatsapp';
 import { updateMetaTags } from '../lib/seo';
 
 export const ContactPage: React.FC = () => {
+  const settings = useStoreSettings();
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -52,22 +53,22 @@ export const ContactPage: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <span className="text-[10px] uppercase font-mono text-[#777777] block font-semibold">24/7 Telephone</span>
-                  <a href={`tel:${BUSINESS_SETTINGS.primaryPhone}`} className="text-sm font-bold text-[#111318] hover:text-[#286BFF]">
-                    {BUSINESS_SETTINGS.primaryPhone}
+                  <a href={`tel:${settings.primaryPhone}`} className="text-sm font-bold text-[#111318] hover:text-[#286BFF]">
+                    {settings.primaryPhone}
                   </a>
                 </div>
 
                 <div>
                   <span className="text-[10px] uppercase font-mono text-[#777777] block font-semibold">WhatsApp Concierge</span>
                   <a href={buildGeneralWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-[#111318] hover:text-[#286BFF]">
-                    {BUSINESS_SETTINGS.primaryPhone}
+                    {settings.primaryPhone}
                   </a>
                 </div>
 
                 <div>
                   <span className="text-[10px] uppercase font-mono text-[#777777] block font-semibold">Email Reservations</span>
-                  <a href={`mailto:${BUSINESS_SETTINGS.email}`} className="text-xs font-medium text-[#111318] hover:text-[#286BFF] break-all">
-                    {BUSINESS_SETTINGS.email}
+                  <a href={`mailto:${settings.email}`} className="text-xs font-medium text-[#111318] hover:text-[#286BFF] break-all">
+                    {settings.email}
                   </a>
                 </div>
               </div>
@@ -81,16 +82,16 @@ export const ContactPage: React.FC = () => {
               <div className="space-y-4 text-[#666666]">
                 <div>
                   <span className="font-bold text-[#111318] block">Indore Airport Terminal Hub</span>
-                  <p className="mt-0.5">{BUSINESS_SETTINGS.addressAirportHub}</p>
+                  <p className="mt-0.5">{settings.addressAirportHub}</p>
                 </div>
 
                 <div>
                   <span className="font-bold text-[#111318] block">Corporate Commercial Office</span>
-                  <p className="mt-0.5">{BUSINESS_SETTINGS.addressMain}</p>
+                  <p className="mt-0.5">{settings.addressMain}</p>
                 </div>
 
                 <div className="pt-2 border-t border-[#E7E7E5] text-[#777777]">
-                  Hours: {BUSINESS_SETTINGS.supportHours}
+                  Hours: {settings.supportHours}
                 </div>
               </div>
             </div>

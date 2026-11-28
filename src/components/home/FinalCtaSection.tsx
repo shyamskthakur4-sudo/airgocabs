@@ -1,10 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Phone } from 'lucide-react';
-import { BUSINESS_SETTINGS } from '../../data/settings';
+import { useStoreSettings } from '../../lib/store';
 import { buildGeneralWhatsAppUrl } from '../../lib/whatsapp';
 
 export const FinalCtaSection: React.FC = () => {
+  const settings = useStoreSettings();
   return (
     <section className="py-24 sm:py-32 bg-[#FFFFFF]">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 text-center space-y-8">
@@ -41,8 +42,8 @@ export const FinalCtaSection: React.FC = () => {
 
         <div className="pt-6 text-xs text-[#777777]">
           <span>Indore Hotline: </span>
-          <a href={`tel:${BUSINESS_SETTINGS.primaryPhone}`} className="text-[#111318] font-medium hover:underline">
-            {BUSINESS_SETTINGS.primaryPhone}
+          <a href={`tel:${settings.primaryPhone}`} className="text-[#111318] font-medium hover:underline">
+            {settings.primaryPhone}
           </a>
         </div>
       </div>

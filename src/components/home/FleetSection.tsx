@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Vehicle, VehicleCategory, PackageDuration } from '../../types';
 import { VehicleCard } from '../fleet/VehicleCard';
 import { VehicleDetailModal } from '../fleet/VehicleDetailModal';
-import { store } from '../../lib/store';
+import { useStoreVehicles } from '../../lib/store';
 import { ArrowRight } from 'lucide-react';
 
 interface FleetSectionProps {
@@ -16,15 +16,15 @@ export const FleetSection: React.FC<FleetSectionProps> = () => {
   const [selectedPackage, setSelectedPackage] = useState<PackageDuration>('24h');
   const [modalVehicle, setModalVehicle] = useState<Vehicle | null>(null);
 
+  const vehicles = useStoreVehicles();
+
   const categories: { id: VehicleCategory | 'All'; label: string }[] = [
-    { id: 'All', label: 'All Fleet (25 Models)' },
+    { id: 'All', label: `All Fleet (${vehicles.length} Models)` },
     { id: 'Hatchback', label: '01 — Hatchback' },
     { id: 'Compact SUV', label: '02 — Compact SUV' },
     { id: 'SUV', label: '03 — SUV' },
     { id: 'Sedan', label: '04 — Sedan' },
   ];
-
-  const vehicles = store.getVehicles();
 
   const filteredVehicles = vehicles
     .filter((v: Vehicle) => {
@@ -147,7 +147,7 @@ export const FleetSection: React.FC<FleetSectionProps> = () => {
             {/* Pill Badge Counter */}
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] sm:text-[11px] font-mono font-medium tracking-wide text-white/90">
               <span className="w-1.5 h-1.5 rounded-full bg-[#286BFF] animate-pulse" />
-              25 Models
+              {vehicles.length} Models
             </span>
 
             {/* Main CTA Label */}

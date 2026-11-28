@@ -1,13 +1,24 @@
-import { Booking, BusinessSettings, Vehicle } from '../types';
+import { useEffect, useState } from 'react';
+import { Booking, BusinessSettings, Vehicle, VehicleCategory, TransmissionType, FuelType } from '../types';
 import { INITIAL_VEHICLES } from '../data/vehicles';
 import { BUSINESS_SETTINGS } from '../data/settings';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { getSupabaseClient, getActiveSupabaseCredentials } from './supabase';
 
 const VEHICLES_STORAGE_KEY = 'airgocabs_vehicles_v8';
 const BOOKINGS_STORAGE_KEY = 'airgocabs_bookings_v4';
 const SETTINGS_STORAGE_KEY = 'airgocabs_settings_v4';
+const BROADCAST_CHANNEL_NAME = 'airgocabs_store_sync_v1';
 
-// Seed demo bookings so admin dashboard looks complete and informative immediately
+export type SyncState = 'local-only' | 'syncing' | 'synced' | 'error';
+
+export interface SyncStatus {
+  state: SyncState;
+  source: 'env' | 'runtime' | 'none';
+  lastSyncedAt: string | null;
+  errorMessage: string | null;
+}
+
+// Seed demo bookings so admin dashboard looks complete immediately on fresh setups
 const DEMO_BOOKINGS: Booking[] = [
   {
     id: 'bkg-demo-1',
@@ -99,14 +110,174 @@ const DEMO_BOOKINGS: Booking[] = [
   },
 ];
 
+function mapVehicleToRow(v: Vehicle) {
+  return {
+    id: v.id,
+    name: v.name,
+    brand: v.brand,
+    model: v.model,
+    category: v.category,
+    transmission: v.transmission,
+    seats: v.seats,
+    luggage: v.luggage,
+    fuel_type: v.fuelType,
+    mileage: v.mileage,
+    image: v.image,
+    features: v.features,
+    self_drive_available: v.selfDriveAvailable,
+    chauffeur_available: v.chauffeurAvailable,
+    price_24h: v.price24h,
+    price_12h: v.price12h,
+    km_limit_24h: v.kmLimit24h,
+    km_limit_12h: v.kmLimit12h,
+    driver_fee_24h: v.driverFee24h,
+    driver_fee_12h: v.driverFee12h,
+    self_drive_price_per_day: v.selfDrivePricePerDay,
+    chauffeur_price_per_day: v.chauffeurPricePerDay,
+    security_deposit: v.securityDeposit,
+    km_limit_per_day: v.kmLimitPerDay,
+    extra_km_rate: v.extraKmRate,
+    extra_km_rate_with_driver: v.extraKmRateWithDriver,
+    is_available: v.isAvailable,
+    rating: v.rating,
+    trips_completed: v.tripsCompleted,
+    is_popular: v.isPopular,
+    is_airport_special: v.isAirportSpecial,
+    tagline: v.tagline,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function mapRowToVehicle(row: Record<string, any>): Vehicle {
+  const p24 = Number(row.price_24h ?? row.self_drive_price_per_day ?? 2999);
+  const p12 = Number(row.price_12h ?? Math.round(p24 * 0.72));
+  const dFee24 = Number(row.driver_fee_24h ?? 1499);
+  const dFee12 = Number(row.driver_fee_12h ?? 899);
+  const km24 = Number(row.km_limit_24h ?? row.km_limit_per_day ?? 250);
+  const km12 = Number(row.km_limit_12h ?? 150);
+
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    brand: String(row.brand),
+    model: String(row.model || row.name),
+    category: (row.category as VehicleCategory) || 'Sedan',
+    transmission: (row.transmission as TransmissionType) || 'Manual',
+    seats: Number(row.seats ?? 5),
+    luggage: Number(row.luggage ?? 3),
+    fuelType: (row.fuel_type as FuelType) || 'Petrol',
+    mileage: String(row.mileage || '18.0 km/l'),
+    image: String(row.image || '/images/cars/swift.jpg'),
+    features: Array.isArray(row.features) ? row.features : ['AC', 'Sanitized Cabin', 'FASTag Active'],
+    selfDriveAvailable: Boolean(row.self_drive_available ?? true),
+    chauffeurAvailable: Boolean(row.chauffeur_available ?? true),
+    price24h: p24,
+    price12h: p12,
+    kmLimit24h: km24,
+    kmLimit12h: km12,
+    driverFee24h: dFee24,
+    driverFee12h: dFee12,
+    selfDrivePricePerDay: Number(row.self_drive_price_per_day ?? p24),
+    chauffeurPricePerDay: Number(row.chauffeur_price_per_day ?? p24 + dFee24),
+    securityDeposit: Number(row.security_deposit ?? 10000),
+    kmLimitPerDay: Number(row.km_limit_per_day ?? km24),
+    extraKmRate: Number(row.extra_km_rate ?? 6),
+    extraKmRateWithDriver: Number(row.extra_km_rate_with_driver ?? 8),
+    isAvailable: Boolean(row.is_available ?? true),
+    rating: Number(row.rating ?? 4.8),
+    tripsCompleted: Number(row.trips_completed ?? 0),
+    isPopular: Boolean(row.is_popular ?? false),
+    isAirportSpecial: Boolean(row.is_airport_special ?? true),
+    tagline: row.tagline ? String(row.tagline) : undefined,
+  };
+}
+
+function mapBookingToRow(b: Booking) {
+  return {
+    id: b.id,
+    booking_reference: b.bookingReference,
+    rental_type: b.rentalType,
+    package_duration: b.packageDuration,
+    vehicle_id: b.vehicleId,
+    vehicle_name: b.vehicleName,
+    vehicle_category: b.vehicleCategory,
+    pickup_location: b.pickupLocation,
+    dropoff_location: b.dropoffLocation,
+    is_airport_pickup: b.isAirportPickup,
+    flight_number: b.flightNumber || null,
+    pickup_date: b.pickupDate,
+    pickup_time: b.pickupTime,
+    return_date: b.returnDate,
+    return_time: b.returnTime,
+    rental_duration_days: b.rentalDurationDays,
+    included_km: b.includedKm,
+    driver_fee: b.driverFee || 0,
+    base_amount: b.baseAmount,
+    gst_amount: b.gstAmount,
+    security_deposit: b.securityDeposit,
+    total_estimated_amount: b.totalEstimatedAmount,
+    customer_name: b.customerName,
+    customer_phone: b.customerPhone,
+    customer_email: b.customerEmail,
+    driving_license_number: b.drivingLicenseNumber || null,
+    special_requests: b.specialRequests || null,
+    status: b.status,
+    created_at: b.createdAt,
+  };
+}
+
+function mapRowToBooking(row: Record<string, any>): Booking {
+  return {
+    id: String(row.id),
+    bookingReference: String(row.booking_reference),
+    rentalType: row.rental_type === 'Chauffeur' ? 'Chauffeur' : 'Self-Drive',
+    packageDuration: row.package_duration === '12h' ? '12h' : '24h',
+    vehicleId: String(row.vehicle_id || ''),
+    vehicleName: String(row.vehicle_name),
+    vehicleCategory: (row.vehicle_category as VehicleCategory) || 'Sedan',
+    pickupLocation: String(row.pickup_location),
+    dropoffLocation: String(row.dropoff_location),
+    isAirportPickup: Boolean(row.is_airport_pickup),
+    flightNumber: row.flight_number ? String(row.flight_number) : undefined,
+    pickupDate: String(row.pickup_date),
+    pickupTime: String(row.pickup_time),
+    returnDate: String(row.return_date),
+    returnTime: String(row.return_time),
+    rentalDurationDays: Number(row.rental_duration_days ?? 1),
+    includedKm: Number(row.included_km ?? 250),
+    driverFee: row.driver_fee ? Number(row.driver_fee) : undefined,
+    baseAmount: Number(row.base_amount ?? 0),
+    gstAmount: Number(row.gst_amount ?? 0),
+    securityDeposit: Number(row.security_deposit ?? 0),
+    totalEstimatedAmount: Number(row.total_estimated_amount ?? 0),
+    customerName: String(row.customer_name),
+    customerPhone: String(row.customer_phone),
+    customerEmail: String(row.customer_email),
+    drivingLicenseNumber: row.driving_license_number ? String(row.driving_license_number) : undefined,
+    specialRequests: row.special_requests ? String(row.special_requests) : undefined,
+    status: (row.status as Booking['status']) || 'Pending',
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
 class StoreService {
   private vehicles: Vehicle[] = [];
   private bookings: Booking[] = [];
   private settings: BusinessSettings = BUSINESS_SETTINGS;
   private listeners: (() => void)[] = [];
+  private broadcastChannel: BroadcastChannel | null = null;
+  private syncStatus: SyncStatus = {
+    state: getActiveSupabaseCredentials().source === 'none' ? 'local-only' : 'syncing',
+    source: getActiveSupabaseCredentials().source,
+    lastSyncedAt: null,
+    errorMessage: null,
+  };
 
   constructor() {
     this.initStore();
+    this.setupCrossTabSync();
+    // Automatically pull live updates from Supabase if configured
+    void this.syncFromCloud();
   }
 
   private initStore() {
@@ -138,8 +309,44 @@ class StoreService {
     }
   }
 
-  private notify() {
+  private setupCrossTabSync() {
+    if (typeof window === 'undefined') return;
+
+    // Reload when another tab modifies localStorage
+    window.addEventListener('storage', (e) => {
+      if (
+        e.key === VEHICLES_STORAGE_KEY ||
+        e.key === BOOKINGS_STORAGE_KEY ||
+        e.key === SETTINGS_STORAGE_KEY
+      ) {
+        this.initStore();
+        this.notify();
+      }
+    });
+
+    // Real-time BroadcastChannel across open tabs
+    if ('BroadcastChannel' in window) {
+      try {
+        this.broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+        this.broadcastChannel.onmessage = () => {
+          this.initStore();
+          this.notify();
+        };
+      } catch {
+        this.broadcastChannel = null;
+      }
+    }
+  }
+
+  private notify(broadcast = false) {
     this.listeners.forEach((l) => l());
+    if (broadcast && this.broadcastChannel) {
+      try {
+        this.broadcastChannel.postMessage({ updatedAt: Date.now() });
+      } catch {
+        // Ignore closed channel
+      }
+    }
   }
 
   public subscribe(listener: () => void) {
@@ -147,6 +354,136 @@ class StoreService {
     return () => {
       this.listeners = this.listeners.filter((l) => l !== listener);
     };
+  }
+
+  public getSyncStatus(): SyncStatus {
+    return { ...this.syncStatus };
+  }
+
+  /**
+   * Pulls live vehicles, business settings, and bookings from Supabase on load or manual refresh.
+   */
+  public async syncFromCloud(): Promise<SyncStatus> {
+    const client = getSupabaseClient();
+    const creds = getActiveSupabaseCredentials();
+
+    if (!client) {
+      this.syncStatus = {
+        state: 'local-only',
+        source: 'none',
+        lastSyncedAt: null,
+        errorMessage: null,
+      };
+      this.notify();
+      return this.getSyncStatus();
+    }
+
+    this.syncStatus = {
+      state: 'syncing',
+      source: creds.source,
+      lastSyncedAt: this.syncStatus.lastSyncedAt,
+      errorMessage: null,
+    };
+    this.notify();
+
+    try {
+      const [vehiclesRes, settingsRes, bookingsRes] = await Promise.all([
+        client.from('vehicles').select('*'),
+        client.from('business_settings').select('data').eq('id', 'default').maybeSingle(),
+        client.from('bookings').select('*').order('created_at', { ascending: false }),
+      ]);
+
+      if (vehiclesRes.error) throw new Error(`Vehicles sync failed: ${vehiclesRes.error.message}`);
+      if (settingsRes.error) throw new Error(`Settings sync failed: ${settingsRes.error.message}`);
+      if (bookingsRes.error) throw new Error(`Bookings sync failed: ${bookingsRes.error.message}`);
+
+      if (Array.isArray(vehiclesRes.data) && vehiclesRes.data.length > 0) {
+        this.vehicles = vehiclesRes.data.map(mapRowToVehicle);
+        localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
+      }
+
+      if (settingsRes.data && settingsRes.data.data) {
+        this.settings = { ...BUSINESS_SETTINGS, ...settingsRes.data.data };
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
+      }
+
+      if (Array.isArray(bookingsRes.data) && bookingsRes.data.length > 0) {
+        this.bookings = bookingsRes.data.map(mapRowToBooking);
+        localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+      }
+
+      this.syncStatus = {
+        state: 'synced',
+        source: creds.source,
+        lastSyncedAt: new Date().toISOString(),
+        errorMessage: null,
+      };
+      this.notify(true);
+    } catch (err: any) {
+      this.syncStatus = {
+        state: 'error',
+        source: creds.source,
+        lastSyncedAt: this.syncStatus.lastSyncedAt,
+        errorMessage: err?.message || 'Unable to sync with Supabase cloud database.',
+      };
+      this.notify();
+    }
+
+    return this.getSyncStatus();
+  }
+
+  /**
+   * Pushes the full local fleet, settings, and bookings snapshot to Supabase.
+   */
+  public async pushAllToCloud(): Promise<{ ok: boolean; error?: string }> {
+    const client = getSupabaseClient();
+    const creds = getActiveSupabaseCredentials();
+    if (!client) {
+      return { ok: false, error: 'Supabase is not configured.' };
+    }
+
+    this.syncStatus = { ...this.syncStatus, state: 'syncing', errorMessage: null };
+    this.notify();
+
+    try {
+      const vehicleRows = this.vehicles.map(mapVehicleToRow);
+      if (vehicleRows.length > 0) {
+        const { error: vErr } = await client.from('vehicles').upsert(vehicleRows);
+        if (vErr) throw new Error(`Vehicles upload error: ${vErr.message}`);
+      }
+
+      const { error: sErr } = await client.from('business_settings').upsert({
+        id: 'default',
+        data: this.settings,
+        updated_at: new Date().toISOString(),
+      });
+      if (sErr) throw new Error(`Settings upload error: ${sErr.message}`);
+
+      const bookingRows = this.bookings.map(mapBookingToRow);
+      if (bookingRows.length > 0) {
+        const { error: bErr } = await client.from('bookings').upsert(bookingRows);
+        if (bErr) throw new Error(`Bookings upload error: ${bErr.message}`);
+      }
+
+      this.syncStatus = {
+        state: 'synced',
+        source: creds.source,
+        lastSyncedAt: new Date().toISOString(),
+        errorMessage: null,
+      };
+      this.notify(true);
+      return { ok: true };
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to push local data to Supabase.';
+      this.syncStatus = {
+        state: 'error',
+        source: creds.source,
+        lastSyncedAt: this.syncStatus.lastSyncedAt,
+        errorMessage: msg,
+      };
+      this.notify();
+      return { ok: false, error: msg };
+    }
   }
 
   // Vehicles
@@ -158,7 +495,7 @@ class StoreService {
     return this.vehicles.find((v) => v.id === id);
   }
 
-  public async saveVehicle(vehicle: Vehicle): Promise<void> {
+  public async saveVehicle(vehicle: Vehicle): Promise<{ synced: boolean; error?: string }> {
     const idx = this.vehicles.findIndex((v) => v.id === vehicle.id);
     if (idx >= 0) {
       this.vehicles[idx] = vehicle;
@@ -167,63 +504,74 @@ class StoreService {
     }
     localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
 
-    if (isSupabaseConfigured && supabase) {
-      try {
-        await supabase.from('vehicles').upsert({
-          id: vehicle.id,
-          name: vehicle.name,
-          brand: vehicle.brand,
-          model: vehicle.model,
-          category: vehicle.category,
-          transmission: vehicle.transmission,
-          seats: vehicle.seats,
-          luggage: vehicle.luggage,
-          fuel_type: vehicle.fuelType,
-          mileage: vehicle.mileage,
-          image: vehicle.image,
-          features: vehicle.features,
-          self_drive_available: vehicle.selfDriveAvailable,
-          chauffeur_available: vehicle.chauffeurAvailable,
-          self_drive_price_per_day: vehicle.selfDrivePricePerDay,
-          chauffeur_price_per_day: vehicle.chauffeurPricePerDay,
-          security_deposit: vehicle.securityDeposit,
-          km_limit_per_day: vehicle.kmLimitPerDay,
-          extra_km_rate: vehicle.extraKmRate,
-          is_available: vehicle.isAvailable,
-          rating: vehicle.rating,
-          trips_completed: vehicle.tripsCompleted,
-          is_popular: vehicle.isPopular,
-          is_airport_special: vehicle.isAirportSpecial,
-          tagline: vehicle.tagline,
-        });
-      } catch (err) {
-        console.warn('Supabase sync error:', err);
+    let synced = false;
+    let errorMsg: string | undefined;
+    const client = getSupabaseClient();
+    const creds = getActiveSupabaseCredentials();
+
+    if (client) {
+      const { error } = await client.from('vehicles').upsert(mapVehicleToRow(vehicle));
+      if (error) {
+        errorMsg = error.message;
+        this.syncStatus = {
+          state: 'error',
+          source: creds.source,
+          lastSyncedAt: this.syncStatus.lastSyncedAt,
+          errorMessage: `Vehicle save failed to sync: ${error.message}`,
+        };
+      } else {
+        synced = true;
+        this.syncStatus = {
+          state: 'synced',
+          source: creds.source,
+          lastSyncedAt: new Date().toISOString(),
+          errorMessage: null,
+        };
       }
     }
 
-    this.notify();
+    this.notify(true);
+    return { synced, error: errorMsg };
   }
 
-  public async deleteVehicle(id: string): Promise<void> {
+  public async deleteVehicle(id: string): Promise<{ synced: boolean; error?: string }> {
     this.vehicles = this.vehicles.filter((v) => v.id !== id);
     localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
 
-    if (isSupabaseConfigured && supabase) {
-      try {
-        await supabase.from('vehicles').delete().eq('id', id);
-      } catch (err) {
-        console.warn('Supabase delete error:', err);
+    let synced = false;
+    let errorMsg: string | undefined;
+    const client = getSupabaseClient();
+    const creds = getActiveSupabaseCredentials();
+
+    if (client) {
+      const { error } = await client.from('vehicles').delete().eq('id', id);
+      if (error) {
+        errorMsg = error.message;
+        this.syncStatus = {
+          state: 'error',
+          source: creds.source,
+          lastSyncedAt: this.syncStatus.lastSyncedAt,
+          errorMessage: `Vehicle delete failed to sync: ${error.message}`,
+        };
+      } else {
+        synced = true;
+        this.syncStatus = {
+          state: 'synced',
+          source: creds.source,
+          lastSyncedAt: new Date().toISOString(),
+          errorMessage: null,
+        };
       }
     }
 
-    this.notify();
+    this.notify(true);
+    return { synced, error: errorMsg };
   }
 
   public async toggleVehicleAvailability(id: string): Promise<void> {
     const v = this.vehicles.find((item) => item.id === id);
     if (v) {
-      v.isAvailable = !v.isAvailable;
-      await this.saveVehicle({ ...v });
+      await this.saveVehicle({ ...v, isAvailable: !v.isAvailable });
     }
   }
 
@@ -242,41 +590,15 @@ class StoreService {
     this.bookings.unshift(booking);
     localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
 
-    if (isSupabaseConfigured && supabase) {
-      try {
-        await supabase.from('bookings').insert({
-          id: booking.id,
-          booking_reference: booking.bookingReference,
-          rental_type: booking.rentalType,
-          vehicle_id: booking.vehicleId,
-          vehicle_name: booking.vehicleName,
-          vehicle_category: booking.vehicleCategory,
-          pickup_location: booking.pickupLocation,
-          dropoff_location: booking.dropoffLocation,
-          is_airport_pickup: booking.isAirportPickup,
-          flight_number: booking.flightNumber,
-          pickup_date: booking.pickupDate,
-          pickup_time: booking.pickupTime,
-          return_date: booking.returnDate,
-          return_time: booking.returnTime,
-          rental_duration_days: booking.rentalDurationDays,
-          base_amount: booking.baseAmount,
-          gst_amount: booking.gstAmount,
-          security_deposit: booking.securityDeposit,
-          total_estimated_amount: booking.totalEstimatedAmount,
-          customer_name: booking.customerName,
-          customer_phone: booking.customerPhone,
-          customer_email: booking.customerEmail,
-          driving_license_number: booking.drivingLicenseNumber,
-          special_requests: booking.specialRequests,
-          status: booking.status,
-        });
-      } catch (err) {
-        console.warn('Supabase booking insert error:', err);
+    const client = getSupabaseClient();
+    if (client) {
+      const { error } = await client.from('bookings').insert(mapBookingToRow(booking));
+      if (error) {
+        console.warn('Supabase booking insert error:', error.message);
       }
     }
 
-    this.notify();
+    this.notify(true);
     return booking;
   }
 
@@ -286,15 +608,28 @@ class StoreService {
       b.status = status;
       localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
 
-      if (isSupabaseConfigured && supabase) {
-        try {
-          await supabase.from('bookings').update({ status }).eq('id', id);
-        } catch (err) {
-          console.warn('Supabase booking update error:', err);
+      const client = getSupabaseClient();
+      const creds = getActiveSupabaseCredentials();
+      if (client) {
+        const { error } = await client.from('bookings').update({ status }).eq('id', id);
+        if (error) {
+          this.syncStatus = {
+            state: 'error',
+            source: creds.source,
+            lastSyncedAt: this.syncStatus.lastSyncedAt,
+            errorMessage: `Booking status sync error: ${error.message}`,
+          };
+        } else {
+          this.syncStatus = {
+            state: 'synced',
+            source: creds.source,
+            lastSyncedAt: new Date().toISOString(),
+            errorMessage: null,
+          };
         }
       }
 
-      this.notify();
+      this.notify(true);
     }
   }
 
@@ -303,10 +638,44 @@ class StoreService {
     return { ...this.settings };
   }
 
-  public updateSettings(newSettings: Partial<BusinessSettings>): void {
+  public async updateSettings(
+    newSettings: Partial<BusinessSettings>
+  ): Promise<{ synced: boolean; error?: string }> {
     this.settings = { ...this.settings, ...newSettings };
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
-    this.notify();
+
+    let synced = false;
+    let errorMsg: string | undefined;
+    const client = getSupabaseClient();
+    const creds = getActiveSupabaseCredentials();
+
+    if (client) {
+      const { error } = await client.from('business_settings').upsert({
+        id: 'default',
+        data: this.settings,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        errorMsg = error.message;
+        this.syncStatus = {
+          state: 'error',
+          source: creds.source,
+          lastSyncedAt: this.syncStatus.lastSyncedAt,
+          errorMessage: `Settings save failed to sync: ${error.message}`,
+        };
+      } else {
+        synced = true;
+        this.syncStatus = {
+          state: 'synced',
+          source: creds.source,
+          lastSyncedAt: new Date().toISOString(),
+          errorMessage: null,
+        };
+      }
+    }
+
+    this.notify(true);
+    return { synced, error: errorMsg };
   }
 
   public resetToDefaults() {
@@ -316,8 +685,80 @@ class StoreService {
     localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
     localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
-    this.notify();
+    this.notify(true);
+  }
+
+  public exportSnapshot(): string {
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        vehicles: this.vehicles,
+        settings: this.settings,
+        bookings: this.bookings,
+      },
+      null,
+      2
+    );
+  }
+
+  public importSnapshot(jsonText: string): { ok: boolean; error?: string } {
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (Array.isArray(parsed.vehicles)) {
+        this.vehicles = parsed.vehicles;
+        localStorage.setItem(VEHICLES_STORAGE_KEY, JSON.stringify(this.vehicles));
+      }
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        this.settings = { ...BUSINESS_SETTINGS, ...parsed.settings };
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this.settings));
+      }
+      if (Array.isArray(parsed.bookings)) {
+        this.bookings = parsed.bookings;
+        localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(this.bookings));
+      }
+      this.notify(true);
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Invalid JSON snapshot file.' };
+    }
   }
 }
 
 export const store = new StoreService();
+
+// Reactive React Hooks for live updates across the entire application
+export function useStoreVehicles(): Vehicle[] {
+  const [vehicles, setVehicles] = useState<Vehicle[]>(() => store.getVehicles());
+  useEffect(() => {
+    setVehicles(store.getVehicles());
+    return store.subscribe(() => setVehicles(store.getVehicles()));
+  }, []);
+  return vehicles;
+}
+
+export function useStoreSettings(): BusinessSettings {
+  const [settings, setSettings] = useState<BusinessSettings>(() => store.getSettings());
+  useEffect(() => {
+    setSettings(store.getSettings());
+    return store.subscribe(() => setSettings(store.getSettings()));
+  }, []);
+  return settings;
+}
+
+export function useStoreBookings(): Booking[] {
+  const [bookings, setBookings] = useState<Booking[]>(() => store.getBookings());
+  useEffect(() => {
+    setBookings(store.getBookings());
+    return store.subscribe(() => setBookings(store.getBookings()));
+  }, []);
+  return bookings;
+}
+
+export function useStoreSyncStatus(): SyncStatus {
+  const [status, setStatus] = useState<SyncStatus>(() => store.getSyncStatus());
+  useEffect(() => {
+    setStatus(store.getSyncStatus());
+    return store.subscribe(() => setStatus(store.getSyncStatus()));
+  }, []);
+  return status;
+}

@@ -17,9 +17,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Vehicle, VehicleCategory, PackageDuration, Booking } from '../../types';
-import { store } from '../../lib/store';
+import { store, useStoreSettings } from '../../lib/store';
 import { INDORE_LOCATIONS } from '../../data/locations';
-import { BUSINESS_SETTINGS } from '../../data/settings';
 import {
   formatINR,
   calculateDuration,
@@ -36,6 +35,7 @@ import { buildBookingWhatsAppUrl } from '../../lib/whatsapp';
 export const BookingFlow: React.FC = () => {
   const [searchParams] = useSearchParams();
   const topRef = useRef<HTMLDivElement>(null);
+  const settings = useStoreSettings();
 
   // Query parameters pre-population
   const queryType = searchParams.get('type') === 'Chauffeur' ? 'Chauffeur' : 'Self-Drive';
@@ -235,9 +235,13 @@ export const BookingFlow: React.FC = () => {
   };
 
   useEffect(() => {
-    const vList = store.getVehicles();
-    setVehicles(vList);
+    const refreshVehicles = () => {
+      setVehicles(store.getVehicles());
+    };
+    refreshVehicles();
+    const unsub = store.subscribe(refreshVehicles);
 
+    const vList = store.getVehicles();
     if (queryVehicleId) {
       const found = vList.find((v) => v.id === queryVehicleId);
       if (found) {
@@ -262,6 +266,8 @@ export const BookingFlow: React.FC = () => {
       // Came from Homepage BookingWidget — jump directly to Vehicle Selection!
       setCurrentStep(4);
     }
+
+    return unsub;
   }, [queryVehicleId, queryPDate, queryRDate]);
 
   const duration = calculateDuration(pickupDate, pickupTime, returnDate, returnTime);
@@ -1633,11 +1639,11 @@ export const BookingFlow: React.FC = () => {
             </a>
 
             <a
-              href={`tel:${BUSINESS_SETTINGS.primaryPhone.replace(/\s+/g, '')}`}
+              href={`tel:${settings.primaryPhone.replace(/\s+/g, '')}`}
               className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#111318] hover:bg-[#262626] text-white font-semibold text-xs uppercase tracking-wider rounded-[4px] transition-colors"
             >
               <Phone className="w-4 h-4" />
-              <span>Call {BUSINESS_SETTINGS.primaryPhone}</span>
+              <span>Call {settings.primaryPhone}</span>
             </a>
 
             <button

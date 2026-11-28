@@ -1,9 +1,10 @@
 import React, { useEffect } from 'react';
 import { BookingFlow } from '../components/booking/BookingFlow';
 import { updateMetaTags } from '../lib/seo';
-import { BUSINESS_SETTINGS } from '../data/settings';
+import { useStoreSettings } from '../lib/store';
 
 export const BookingPage: React.FC = () => {
+  const settings = useStoreSettings();
   useEffect(() => {
     updateMetaTags({
       title: 'Online Car Booking | AIRGOCABS Indore',
@@ -42,11 +43,11 @@ export const BookingPage: React.FC = () => {
             <span className="text-[10px]">Refunded in 24–48 hrs</span>
           </div>
           <a
-            href={`tel:${BUSINESS_SETTINGS.primaryPhone.replace(/\s+/g, '')}`}
+            href={`tel:${settings.primaryPhone.replace(/\s+/g, '')}`}
             className="p-3.5 sm:p-4 bg-[#FFFFFF] border border-[#E7E7E5] hover:border-[#111318] rounded-[4px] space-y-1 text-center transition-colors"
           >
             <span className="font-semibold text-[#111318] block">24/7 Desk</span>
-            <span className="text-[10px] font-mono text-[#286BFF]">{BUSINESS_SETTINGS.primaryPhone}</span>
+            <span className="text-[10px] font-mono text-[#286BFF]">{settings.primaryPhone}</span>
           </a>
         </div>
       </div>
