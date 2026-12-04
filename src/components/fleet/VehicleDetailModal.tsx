@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { X, Check, ArrowRight } from 'lucide-react';
 import { Vehicle, PackageDuration } from '../../types';
 import { formatINR } from '../../lib/utils';
 import { buildVehicleWhatsAppUrl } from '../../lib/whatsapp';
+import { useReservationDrawer } from '../../lib/reservationDrawer';
 
 interface VehicleDetailModalProps {
   vehicle: Vehicle | null;
@@ -20,6 +20,7 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'specs' | 'policies'>('specs');
   const [activePkg, setActivePkg] = useState<PackageDuration>(selectedPackage);
+  const { openDrawer } = useReservationDrawer();
 
   if (!vehicle) return null;
 
@@ -241,14 +242,21 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
               WhatsApp
             </a>
 
-            <Link
-              to={`/book?vehicle=${vehicle.id}&type=${selectedRentalType}&pkg=${activePkg}`}
-              onClick={onClose}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openDrawer({
+                  vehicle,
+                  rentalType: selectedRentalType,
+                  packageDuration: activePkg,
+                });
+              }}
               className="btn-primary text-xs"
             >
-              <span>Book This Vehicle</span>
+              <span>Reserve Vehicle</span>
               <ArrowRight className="w-3.5 h-3.5 text-white" />
-            </Link>
+            </button>
           </div>
         </div>
       </div>

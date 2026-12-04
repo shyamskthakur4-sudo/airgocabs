@@ -62,10 +62,10 @@
     <!-- Preload Hero Background for Instant LCP -->
     <link rel="preload" as="image" href="/images/hero-airport-car.jpg" fetchpriority="high" />
 
-    <!-- Google Fonts Preconnect & Manrope + Inter -->
+    <!-- Google Fonts Preconnect & Plus Jakarta Sans + Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600&display=swap" rel="stylesheet">
 
     <!-- AIRGOCABS Preloader Styles -->
     <style>
@@ -76,7 +76,7 @@
       #airgo-preloader {
         position: fixed;
         inset: 0;
-        background: #FFFFFF;
+        background: #F5F5F7;
         z-index: 99999;
         display: flex;
         flex-direction: column;
@@ -88,17 +88,17 @@
       }
 
       #airgo-preloader.is-hidden {
-        animation: zoomOutExit 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: zoomOutExit 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         pointer-events: none;
       }
 
       @keyframes zoomOutExit {
         0% { opacity: 1; transform: scale(1); }
-        100% { opacity: 0; transform: scale(1.5); visibility: hidden; }
+        100% { opacity: 0; transform: scale(1.06); visibility: hidden; }
       }
 
       @keyframes airgoFadeScale {
-        0% { opacity: 0; transform: scale(0.5); }
+        0% { opacity: 0; transform: scale(0.92); }
         100% { opacity: 1; transform: scale(1); }
       }
 
@@ -152,7 +152,7 @@
       }
     </style>
   </head>
-  <body class="no-scroll bg-[#F7F7F5] text-[#171717] antialiased selection:bg-[#111318] selection:text-[#FFFFFF] overflow-x-hidden min-h-screen">
+  <body class="no-scroll bg-[#F5F5F7] text-[#0B0C0E] antialiased selection:bg-[#0B0C0E] selection:text-[#FFFFFF] overflow-x-hidden min-h-screen">
     <!-- AIRGOCABS Preloader Overlay -->
     <div id="airgo-preloader" aria-label="Loading AIRGOCABS">
       <div class="airgo-splash-logo">

@@ -7,11 +7,13 @@ import { VehicleDetailModal } from '../components/fleet/VehicleDetailModal';
 import { store } from '../lib/store';
 import { updateMetaTags } from '../lib/seo';
 import { formatINR } from '../lib/utils';
+import { useReservationDrawer } from '../lib/reservationDrawer';
 
 export const FleetPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category') || 'All';
   const initialPkg = (searchParams.get('pkg') as PackageDuration) || '24h';
+  const { openDrawer } = useReservationDrawer();
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [selectedRentalType, setSelectedRentalType] = useState<'Self-Drive' | 'Chauffeur'>('Self-Drive');
@@ -77,7 +79,7 @@ export const FleetPage: React.FC = () => {
   };
 
   return (
-    <div className="pt-32 sm:pt-40 pb-24 bg-[#F7F7F5] min-h-screen">
+    <div className="pt-28 sm:pt-36 pb-24 bg-[#F5F5F7] min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 space-y-10 min-w-0">
         {/* Page Header */}
         <div className="space-y-4 max-w-2xl">
@@ -263,7 +265,7 @@ export const FleetPage: React.FC = () => {
 
         {/* Vehicles Grid */}
         {filteredVehicles.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredVehicles.map((vehicle) => (
               <VehicleCard
                 key={vehicle.id}
@@ -271,6 +273,13 @@ export const FleetPage: React.FC = () => {
                 selectedRentalType={selectedRentalType}
                 selectedPackage={selectedPackage}
                 onOpenDetails={(v) => setModalVehicle(v)}
+                onReserve={(v) =>
+                  openDrawer({
+                    vehicle: v,
+                    rentalType: selectedRentalType,
+                    packageDuration: selectedPackage,
+                  })
+                }
               />
             ))}
           </div>

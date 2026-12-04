@@ -7,38 +7,31 @@ export const Footer: React.FC = () => {
   const settings = useStoreSettings();
 
   return (
-    <footer className="bg-[#111318] text-[#F7F7F5] pt-20 pb-12 border-t border-[#262626]">
-      <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 pb-16 border-b border-[#262626]">
-          {/* Col 1: Brand & Identity */}
-          <div className="lg:col-span-2 space-y-6">
-            <div className="flex items-center gap-3">
-              <img
-                src="/logo-white.png"
-                alt="AIRGOCABS"
-                className="h-9 w-auto object-contain"
-              />
-              <span className="font-display font-bold text-xl tracking-wider text-white">
-                AIRGO<span className="text-[#286BFF]">CABS</span>
-              </span>
+    <footer className="bg-[#0B0C0E] text-[#F5F5F7] pt-16 pb-12 border-t border-white/[0.08]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-14 border-b border-white/[0.08]">
+          {/* Col 1: Wordmark & Summary */}
+          <div className="lg:col-span-2 space-y-5">
+            <div className="font-display font-semibold text-base tracking-[0.14em] uppercase text-white">
+              AIRGOCABS
             </div>
 
-            <p className="text-xs text-[#999999] leading-relaxed max-w-sm font-normal">
-              AIRGOCABS is a premium mobility service operating in Indore, Madhya Pradesh. Providing curated self-drive car rentals and executive chauffeur services with dedicated terminal handover at Devi Ahilya Bai Holkar Airport.
+            <p className="text-xs text-[#8E8E93] leading-relaxed max-w-sm">
+              Curated self-drive car rentals and executive chauffeur mobility across Indore, Devi Ahilya Bai Holkar Airport (IDR Terminal 1 Bay 4), and Madhya Pradesh.
             </p>
 
-            <div className="pt-2 text-xs text-[#777777] space-y-1">
-              <div>Devi Ahilya Bai Holkar Airport (IDR) Terminal Hub</div>
-              <div>Vijay Nagar Commercial Centre • Super Corridor</div>
+            <div className="text-xs text-[#6E6E73] space-y-1">
+              <div>Devi Ahilya Bai Holkar Airport (IDR) &middot; Bay 4</div>
+              <div>Vijay Nagar &amp; Super Corridor, Indore</div>
             </div>
           </div>
 
-          {/* Col 2: Services */}
+          {/* Col 2: Mobility */}
           <div className="space-y-4">
-            <h4 className="font-display text-xs uppercase tracking-widest text-[#B8C0CC] font-bold">
+            <h4 className="font-display text-xs uppercase tracking-[0.06em] text-white font-medium">
               Services
             </h4>
-            <ul className="space-y-2.5 text-xs text-[#999999]">
+            <ul className="space-y-2.5 text-xs text-[#8E8E93]">
               <li>
                 <Link to="/self-drive" className="hover:text-white transition-colors">
                   Self-Drive Rentals
@@ -55,42 +48,32 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/with-driver" className="hover:text-white transition-colors">
-                  Outstation (Ujjain & Omkareshwar)
-                </Link>
-              </li>
-              <li>
-                <Link to="/book" className="hover:text-white transition-colors text-white font-medium">
-                  Reserve Online
+                <Link to="/book" className="hover:text-white transition-colors text-white">
+                  Book Online
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Col 3: Fleet Categories */}
+          {/* Col 3: Fleet */}
           <div className="space-y-4">
-            <h4 className="font-display text-xs uppercase tracking-widest text-[#B8C0CC] font-bold">
-              Fleet Tiers
+            <h4 className="font-display text-xs uppercase tracking-[0.06em] text-white font-medium">
+              Fleet
             </h4>
-            <ul className="space-y-2.5 text-xs text-[#999999]">
+            <ul className="space-y-2.5 text-xs text-[#8E8E93]">
               <li>
-                <Link to="/fleet?category=Hatchback" className="hover:text-white transition-colors">
-                  01 — Hatchback
+                <Link to="/fleet?category=SUV" className="hover:text-white transition-colors">
+                  SUVs
                 </Link>
               </li>
               <li>
                 <Link to="/fleet?category=Sedan" className="hover:text-white transition-colors">
-                  02 — Sedan
+                  Sedans
                 </Link>
               </li>
               <li>
-                <Link to="/fleet?category=SUV" className="hover:text-white transition-colors">
-                  03 — SUV / XUV
-                </Link>
-              </li>
-              <li>
-                <Link to="/fleet?category=Premium" className="hover:text-white transition-colors">
-                  04 — Premium Class
+                <Link to="/fleet?category=Hatchback" className="hover:text-white transition-colors">
+                  Hatchbacks
                 </Link>
               </li>
               <li>
@@ -101,27 +84,38 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Col 4: Contact & Operations */}
+          {/* Col 4: Concierge */}
           <div className="space-y-4">
-            <h4 className="font-display text-xs uppercase tracking-widest text-[#B8C0CC] font-bold">
-              Indore Desk
+            <h4 className="font-display text-xs uppercase tracking-[0.06em] text-white font-medium">
+              Concierge
             </h4>
-            <ul className="space-y-3 text-xs text-[#999999]">
+            <ul className="space-y-3 text-xs text-[#8E8E93]">
               <li>
-                <span className="block text-[#777777] text-[10px] uppercase font-semibold">24/7 Hotline</span>
-                <a href={`tel:${settings.primaryPhone}`} className="text-white hover:text-[#286BFF] transition-colors font-medium">
+                <span className="block text-[#6E6E73] text-[10px] uppercase">24/7 Hotline</span>
+                <a
+                  href={`tel:${settings.primaryPhone.replace(/\s+/g, '')}`}
+                  className="text-white hover:opacity-75 transition-opacity font-medium tabular-nums"
+                >
                   {settings.primaryPhone}
                 </a>
               </li>
               <li>
-                <span className="block text-[#777777] text-[10px] uppercase font-semibold">WhatsApp Concierge</span>
-                <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="text-white hover:text-[#286BFF] transition-colors">
+                <span className="block text-[#6E6E73] text-[10px] uppercase">WhatsApp</span>
+                <a
+                  href={`https://wa.me/${settings.whatsappNumber}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-white hover:opacity-75 transition-opacity tabular-nums"
+                >
                   +91 {settings.whatsappNumber.slice(2)}
                 </a>
               </li>
               <li>
-                <span className="block text-[#777777] text-[10px] uppercase font-semibold">Reservations</span>
-                <a href={`mailto:${settings.email}`} className="text-white hover:text-[#286BFF] transition-colors break-all">
+                <span className="block text-[#6E6E73] text-[10px] uppercase">Email</span>
+                <a
+                  href={`mailto:${settings.email}`}
+                  className="text-white hover:opacity-75 transition-opacity break-all"
+                >
                   {settings.email}
                 </a>
               </li>
@@ -129,24 +123,26 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Bar: Copyright & Legal */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#777777] gap-4">
-          <p>
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#6E6E73] gap-4">
+          <p className="tabular-nums">
             &copy; {currentYear} {settings.brandName}. Indore, Madhya Pradesh, India.
           </p>
 
           <div className="flex flex-wrap items-center gap-6">
             <Link to="/terms" className="hover:text-white transition-colors">
-              Terms & Conditions
+              Terms
             </Link>
             <Link to="/privacy" className="hover:text-white transition-colors">
-              Privacy Policy
+              Privacy
             </Link>
             <Link to="/cancellation" className="hover:text-white transition-colors">
-              Cancellation Policy
+              Cancellation
+            </Link>
+            <Link to="/faq" className="hover:text-white transition-colors">
+              FAQ
             </Link>
             <Link to="/contact" className="hover:text-white transition-colors">
-              Contact Desk
+              Contact
             </Link>
           </div>
         </div>
